@@ -1,0 +1,123 @@
+/backend
+│
+├── /ai-tryon
+│   ├── ai.routes.js
+	(The Middleware Bridge: I've added upload.single('dressImage'). This is 	crucial because it intercepts the incoming file and attaches it to 	req.file, which your ai.controller.js is already expecting.
+
+	Polling Endpoint: The /status/:productId route is what your 	product.view.js will hit every 2 seconds to check if the status has 	changed from 'processing' to 'completed'.
+
+	Security Note: On Render, the uploads/ folder is temporary. That’s why 	your ai.controller.js must move that file to permanent storage (like 	Cloudinary) immediately after receiving it.)
+
+│   ├── ai.controller.js
+│   ├── ai.queue.service.js
+│   ├── gemini.service.js
+	(The gemini.service.js is where your backend communicates with me 		to perform the actual AI heavy lifting.
+	To make this work perfectly, we'll use the Generative AI SDK. 	Specifically, we’ll use the imagen or image_editing capabilities. In your 	case, the most reliable method for "Try-On" is Image-to-Image editing 	with Masking. This ensures the model's face and background stay exactly 	the same while the shirt changes.	Multi-Image Context: I’ve set it 	up to send three images: the Base Model (the canvas), the Mask (where to 	paint), and the New Dress (the reference). This is the "Secret Sauce" for 	realistic try-ons.
+
+	Promise.all: We fetch all three source images simultaneously to save 	time, rather than one after another.
+
+	Modular Prompting: It calls promptTemplate.generateTryOnPrompt(category), 	meaning if you decide to change how the AI describes fabric or lighting, 	you only have to change it in one file.
+
+	Base64 Conversion: Gemini’s API prefers images sent as base64 strings in 	the request body for direct processing. 
+	⚠️ A Note on the "Editing" Model
+	In the production version, make sure your gemini.config.js is pointing to 	the model version that supports Image-to-Image tasks (like Gemini 1.5 Pro 	or Flash).)
+
+│   ├── storage.service.js
+│   ├── prompt.template.js
+│   ├── baseModel.config.js
+	(This file is the "DNA" of your virtual try-on system. By centralizing 	your base model data here, you ensure that every AI generation uses the 	exact same person, pose, and background. This creates that professional 	"catalog" look.
+	In this file, we’ll store the URLs for your high-quality base model and 	the corresponding binary mask (which tells the Gemini API exactly which 	part of the image to "paint" over).
+	The Mask is Key: The mask_url points to a black-and-white image where 	white represents the area the dress should occupy and black represents 	the area the AI should not touch (like the model's face, hands, and the 	background).
+	Category Mapping: I've added a helper function getModelByCategory. This 	way, if the Admin uploads a "Women's Floral Top," the system 	automatically picks the female base model without the admin having to 	select it manually.
+	Consistency: By using these fixed URLs, you guarantee that your lighting 	remains the same across your entire product line.)
+
+│   └── generationStatus.util.js
+		(This utility file is the "Status Reporter." In your 			        ai.controller.js, you need a standardized way to format the 			status 	messages so the frontend can easily understand if the 			image is still 	"Cooking," "Ready," or "Burnt" (Failed).When the 		frontend calls GET /api/ai-tryon/status/:productId, your 			controller will use createStatusResponse to send back a clean, 			predictable JSON object.)
+│
+├── /models
+│   └── product.model.js
+│
+├── /config
+│   ├── gemini.config.js
+│   └── storage.config.js
+│
+└── /assets
+    ├── base-model.jpg
+    └── base-mask.png
+
+/frontend
+│
+├── /js
+│   ├── tryon.api.js
+│   ├── admin.tryon.js
+│   └── product.view.js
+│
+└── product.html
+
+why we shouldn't store actual image files inside MongoDB.
+
+The "Database vs. Storage" Rule
+MongoDB is designed to store data (text, numbers, JSON objects). It is not designed to store large binary files (like high-res JPGs or PNGs).
+
+If you try to save images directly in MongoDB:
+
+Size Limits: A single document in MongoDB has a hard limit of 16MB. While your images might be smaller now, a few high-res AI generations could hit that limit quickly.
+
+Think of Cloudinary as Google Drive for your code. While MongoDB is great at remembering numbers and text, Cloudinary is a specialist in handling images.
+
+Here is how it works for our "Chitti" project:
+
+What is Cloudinary?
+A Cloud Media Vault: It’s a specialized server that stores, optimizes, and delivers images via a URL.
+
+The Processor: It can automatically resize or compress images so your website loads faster without you doing anything.
+
+How it works for our Project
+The Hand-off: When an Admin uploads a T-shirt, your backend sends the file to Cloudinary.
+
+The "Address": Cloudinary saves the file and gives back a short link (URL) like https://res.cloudinary.com/demo/image123.jpg.
+
+The Memory: We save that link in MongoDB.
+
+The Display: When a customer visits product.html, the browser uses that link to pull the image directly from Cloudinary’s fast servers, not your database.
+
+Why this is effective
+Fast Loading: Cloudinary has "CDNs" (servers all over the world), so a user in Chennai and a user in New York both see the dress instantly.
+
+Zero Server Stress: Your Render backend stays "light" because it isn't heavy-lifting massive image files; it's just passing links.
+
+AI Integration: Since Gemini works with image data, Cloudinary provides a stable, permanent URL that Gemini can "read" to perform the try-on.
+
+
+Performance Drag: Loading a product's price and name becomes incredibly slow if the database has to "carry" the heavy weight of the image data in the same row.
+
+Cost: MongoDB Atlas storage is more expensive per GB than specialized image hosting.
+
+The "Hybrid" Approach (The Pro Way)
+Instead of putting the image in MongoDB, we put the URL (the link) of the image in MongoDB.
+
+Cloudinary: Stores the actual physical image file. It gives you a fast URL (e.g., https://cloudinary.com/your-dress.jpg).
+
+MongoDB: Stores the "Product Record."
+
+JSON
+{
+  "name": "Blue T-Shirt",
+  "price": 25,
+  "originalImage": "https://cloudinary.com/original.jpg",
+  "aiPreviewImage": "https://cloudinary.com/generated-preview.jpg"
+}
+Is MongoDB "Usable"?
+Yes! We are definitely using MongoDB for your product.model.js. It will be the "Brain" that remembers which image belongs to which product. But it needs the Storage Service to be the "Folder" where the actual pictures are kept.
+
+
+
+In your workflow:
+
+The Admin is the one who initiates the "Magic." In the dashboard, they upload the T-shirt and trigger the AI.
+
+The AI generates the "Model Wearing Dress" image right then and there.
+
+The Database saves both (or multiple) images.
+
+The Customer just sees a professional product gallery. They don't see an "AI Button"; they just see a high-quality photo of a person wearing the dress as if you had a professional photoshoot for every single item!

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard - Upload Product</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+
+    <div class="admin-container">
+        <h1>Admin Dashboard</h1>
+        <p class="subtitle">Upload New T-Shirt & Generate AI Preview</p>
+
+        <form id="productForm" enctype="multipart/form-data">
+
+            <div class="form-group">
+                <label>Product Name</label>
+                <input type="text" name="name" required />
+            </div>
+
+            <div class="form-group">
+                <label>Price (₹)</label>
+                <input type="number" name="price" required />
+            </div>
+
+            <div class="form-group">
+                <label>Description</label>
+                <textarea name="description" rows="3" required></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>Upload T-Shirt Image</label>
+                <input type="file" name="image" accept="image/*" required />
+            </div>
+
+            <button type="submit" id="submitBtn">
+                Generate & Save Product
+            </button>
+
+            <div id="statusMessage" class="status"></div>
+
+        </form>
+    </div>
+
+    <script src="./js/admin.tryon.js"></script>
+
+</body>
+</html>
